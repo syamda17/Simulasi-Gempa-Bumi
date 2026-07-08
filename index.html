@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi Gempa Bumi 3D | STT Mandala Bandung</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #1a0f08; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #fff; }
+    canvas { display: block; }
+
+    /* ── Splash / Overlay ── */
+    #splash {
+      position: fixed; inset: 0;
+      background: radial-gradient(ellipse at center, #1a0a04 0%, #000 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      z-index: 999;
+    }
+    #splash h1 {
+      font-size: clamp(1.4rem, 4vw, 2.4rem); font-weight: 900;
+      color: #ff6622; text-shadow: 0 0 30px rgba(255,100,30,.7);
+      text-align: center; letter-spacing: 2px; margin-bottom: 8px;
+    }
+    #splash .sub {
+      font-size: .88rem; color: #998877; margin-bottom: 10px; text-align: center;
+    }
+    #splash .meta {
+      font-size: .78rem; color: #665544; margin-bottom: 36px; text-align: center; line-height: 1.8;
+    }
+    #btn-start {
+      padding: 13px 44px; background: linear-gradient(135deg,#ff4422,#cc2200);
+      border: none; color: #fff; font-size: 1rem; font-weight: 700;
+      border-radius: 8px; cursor: pointer; letter-spacing: 2px;
+      box-shadow: 0 0 30px rgba(255,60,20,.45); transition: transform .15s, box-shadow .15s;
+    }
+    #btn-start:hover { transform: scale(1.06); box-shadow: 0 0 45px rgba(255,80,30,.6); }
+
+    /* ── Richter Panel (kiri atas) ── */
+    #hud-richter {
+      position: fixed; top: 16px; left: 16px;
+      background: rgba(8,4,2,.9); border: 1px solid rgba(255,100,40,.35);
+      border-radius: 12px; padding: 14px 20px; min-width: 175px;
+      backdrop-filter: blur(12px); z-index: 100;
+    }
+    #hud-richter h4 {
+      font-size: 9px; color: #cc8855; text-transform: uppercase;
+      letter-spacing: 2px; margin-bottom: 6px;
+    }
+    #r-value { font-size: 52px; font-weight: 900; color: #ff3311; line-height: 1; }
+    #r-label { font-size: 11px; color: #ff8844; margin-top: 4px; }
+    #r-bar {
+      height: 5px; border-radius: 3px; margin-top: 10px;
+      background: linear-gradient(to right,#22ee88,#ffdd00,#ff8800,#ff2200);
+      position: relative;
+    }
+    #r-needle {
+      position: absolute; top: -4.5px; width: 14px; height: 14px;
+      background: #fff; border-radius: 50%; border: 2.5px solid #ff3311;
+      transform: translateX(-50%); transition: left .35s ease;
+    }
+
+    /* ── Phase Banner ── */
+    #banner {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      font-size: clamp(1.5rem, 5vw, 2.8rem); font-weight: 900; letter-spacing: 4px;
+      color: #ff4422; text-shadow: 0 0 40px rgba(255,60,0,.9);
+      pointer-events: none; z-index: 200; opacity: 0;
+      transition: opacity .25s;
+    }
+
+    /* ── Seismograph ── */
+    #hud-seismo {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: rgba(8,4,2,.9); border: 1px solid rgba(255,100,40,.3);
+      border-radius: 10px; padding: 10px 16px;
+      backdrop-filter: blur(12px); z-index: 100;
+    }
+    #hud-seismo h4 {
+      font-size: 9px; color: #cc8855; text-transform: uppercase;
+      letter-spacing: 1.5px; margin-bottom: 6px; text-align: center;
+    }
+    #seismo-canvas { display: block; }
+
+    /* ── Legend ── */
+    #hud-legend {
+      position: fixed; bottom: 18px; right: 18px;
+      background: rgba(8,4,2,.9); border: 1px solid rgba(255,100,40,.3);
+      border-radius: 10px; padding: 12px 18px;
+      backdrop-filter: blur(12px); z-index: 100; font-size: 11px; color: #aa9988;
+    }
+    #hud-legend h4 {
+      font-size: 9px; color: #cc8855; text-transform: uppercase;
+      letter-spacing: 1.5px; margin-bottom: 8px;
+    }
+    .leg { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .leg-line { width: 22px; height: 4px; border-radius: 2px; }
+
+    /* ── Hint (kiri bawah) ── */
+    #hud-hint {
+      position: fixed; bottom: 18px; left: 18px;
+      font-size: 10px; color: rgba(180,130,80,.55);
+      line-height: 2; z-index: 100;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Splash Screen -->
+  <div id="splash">
+    <h1>🌍 SIMULASI GEMPA BUMI 3D</h1>
+    <div class="sub">Three.js + Cannon-ES Physics + lil-gui</div>
+    <div class="meta">
+      UAS Grafika Komputer · Syafina · NIM 2441047<br>
+      Program Studi Teknik Informatika — STT Mandala Bandung
+    </div>
+    <button id="btn-start">▶&nbsp;&nbsp;MULAI SIMULASI</button>
+  </div>
+
+  <!-- HUD: Richter -->
+  <div id="hud-richter">
+    <h4>📊 Skala Richter</h4>
+    <div id="r-value">0.0</div>
+    <div id="r-label">Tidak Terasa</div>
+    <div id="r-bar"><div id="r-needle" style="left:0%"></div></div>
+  </div>
+
+  <!-- Phase Banner -->
+  <div id="banner"></div>
+
+  <!-- HUD: Seismograph -->
+  <div id="hud-seismo">
+    <h4>📈 Seismograf Real-time</h4>
+    <canvas id="seismo-canvas" width="360" height="68"></canvas>
+  </div>
+
+  <!-- HUD: Legend -->
+  <div id="hud-legend">
+    <h4>Jenis Gelombang</h4>
+    <div class="leg"><div class="leg-line" style="background:#ff4422"></div>Gelombang P (Primer)</div>
+    <div class="leg"><div class="leg-line" style="background:#3399ff"></div>Gelombang S (Sekunder)</div>
+    <div class="leg"><div class="leg-line" style="background:#ffcc00"></div>Gelombang Permukaan</div>
+    <div class="leg"><div class="leg-line" style="background:rgba(210,185,140,.75)"></div>Partikel Debu</div>
+  </div>
+
+  <!-- HUD: Hint -->
+  <div id="hud-hint">
+    🖱 Drag → Putar Kamera<br>
+    🖱 Scroll → Zoom<br>
+    ⌨ Space → Picu Gempa<br>
+    ⌨ R → Reset Scene
+  </div>
+
+  <!-- Entry point Vite (module) -->
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
